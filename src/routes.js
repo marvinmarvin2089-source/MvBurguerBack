@@ -1,3 +1,4 @@
+
 // libs externas
 import { Router } from 'express';
 import multer from 'multer';
@@ -25,6 +26,9 @@ const upload = multer(multerConfig);
 routes.post('/users', UserController.store);
 routes.post('/sessions', SessionController.store);
 
+routes.get('/products', ProductController.index);
+routes.get('/categories', CategoryController.index);
+
 // Rotas protegidas
 routes.use(authMiddleware);
 
@@ -43,7 +47,7 @@ routes.post(
   checkoutController.finalize,
 );
 
-// Produtos
+// Produtos - Administrador
 routes.post(
   '/products',
   adminMiddleware,
@@ -58,9 +62,7 @@ routes.put(
   ProductController.update,
 );
 
-routes.get('/products', ProductController.index);
-
-// Categorias
+// Categorias - Administrador
 routes.post(
   '/categories',
   adminMiddleware,
@@ -74,8 +76,6 @@ routes.put(
   upload.single('file'),
   CategoryController.update,
 );
-
-routes.get('/categories', CategoryController.index);
 
 // Pedidos
 routes.post('/orders', OrderController.store);
