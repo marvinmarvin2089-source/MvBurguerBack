@@ -1,13 +1,28 @@
 const multer = require('multer');
-const { resolve } = require('node:path');
-const { v4 } = require('uuid');
+
+const allowedMimeTypes = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+];
 
 module.exports = {
-  storage: multer.diskStorage({
-    destination: resolve(__dirname, '..', '..', 'uploads'),
-    filename: (_request, file, callback) => {
-      const uniqueName = v4().concat(`-${file.originalname}`);
-      return callback(null, uniqueName);
-    },
-  }),
+  storage: multer.memoryStorage(),
+
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+    files: 1,
+    fields: 10,
+    parts: 12,
+  },
+
+  fileFilter: (_request, file, callback) => {
+    if (!allowedMimeTypes.includes(file.mimetype)) {
+      return callback(
+        new Error('Formato de imagem não permitido.'),
+      );
+    }
+
+    return callback(null, true);
+  },
 };

@@ -1,0 +1,13 @@
+'use strict';
+
+const { resolve } = require('node:path');
+
+module.exports = {
+  config: resolve(__dirname, 'src', 'config', 'database.test.cjs'),
+
+  'models-path': resolve(__dirname, 'src', 'app', 'models'),
+
+  'seeders-path': resolve(__dirname, 'src', 'database', 'seeders'),
+
+  'migrations-path': resolve(__dirname, 'src', 'database', 'migrations'),
+};

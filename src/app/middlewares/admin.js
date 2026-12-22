@@ -1,12 +1,14 @@
-const adminMiddleware = (request, response, next) => {
-    const isUserAdmin = request.userAdmin;
+import AppError from '../errors/AppError.js';
 
-if (!isUserAdmin) {
-    return response.status(403).json({ error: 'Acesso negado: apenas admin'});
-}
+const adminMiddleware = (request, _response, next) => {
+  if (request.userAdmin !== true) {
+    throw new AppError(
+      'Acesso negado: apenas administradores.',
+      403,
+    );
+  }
 
-return next();
-
+  return next();
 };
 
 export default adminMiddleware;

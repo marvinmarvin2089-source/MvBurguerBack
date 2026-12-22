@@ -1,4 +1,5 @@
-import Sequelize, { Model } from "sequelize";
+import Sequelize, { Model } from 'sequelize';
+import StorageService from '../services/StorageService.js';
 
 class Product extends Model {
   static init(sequelize) {
@@ -11,23 +12,26 @@ class Product extends Model {
         url: {
           type: Sequelize.VIRTUAL,
           get() {
-            return `http://localhost:3001/products-files/${this.path}`;
+            return StorageService.getPublicUrl(this.path);
           },
         },
       },
       {
         sequelize,
-        tableName: "products",
+        tableName: 'products',
         timestamps: true,
         underscored: false,
-      }
+      },
     );
 
     return this;
   }
 
   static associate(models) {
-    this.belongsTo(models.Category, { foreignKey: "category_id", as: "category", });
+    this.belongsTo(models.Category, {
+      foreignKey: 'category_id',
+      as: 'category',
+    });
   }
 }
 

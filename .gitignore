@@ -1,2 +1,20 @@
-node_modules
+# Dependencias
+node_modules/
 
+# Variaveis de ambiente e credenciais
+.env
+.env.*
+*.pem
+*.key
+
+# Modelo de configuracao sem credenciais
+!.env.example
+
+# Logs
+*.log
+
+# Cobertura de testes
+coverage/
+
+# Imagens armazenadas localmente
+/uploads/

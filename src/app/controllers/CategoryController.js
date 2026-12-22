@@ -1,86 +1,115 @@
-import * as Yup from 'yup';
-import Category from '../models/Category.js';
-import Product from '../models/Product.js';
+import * as Yup from "yup";
+
+import Category from "../models/Category.js";
+import Product from "../models/Product.js";
+
+import AppError from "../errors/AppError.js";
+import StorageService from "../services/StorageService.js";
+import ImagePersistenceService from "../services/ImagePersistenceService.js";
+
+import database from "../../database/index.js";
+
+const imagePersistence = new ImagePersistenceService({
+  storage: StorageService,
+  database: database.connection,
+});
+
+function validateId(value) {
+  const id = Number(value);
+
+  if (
+    typeof value !== "string" ||
+    !/^[1-9]\d*$/.test(value) ||
+    !Number.isSafeInteger(id) ||
+    id > 2147483647
+  ) {
+    throw new AppError("ID da categoria inválido.", 400);
+  }
+
+  return id;
+}
 
 class CategoryController {
   async store(request, response) {
     const schema = Yup.object({
-      name: Yup.string().required(),
+      name: Yup.string().trim().required(),
+    }).required();
+
+    const { name } = await schema.validate(request.body, {
+      abortEarly: false,
+      stripUnknown: true,
     });
-
-    try {
-      await schema.validate(request.body, {});
-    } catch (err) {
-      return response.status(400).json({ message: err.errors });
-    }
-
-    const { name } = request.body;
 
     if (!request.file) {
-      return response.status(400).json({ message: 'Image is required' });
+      throw new AppError("Imagem é obrigatória.", 400);
     }
 
-    const { filename } = request.file;
-
-    const existingCategory = await Category.findOne({ where: { name } });
+    const existingCategory = await Category.findOne({
+      where: { name },
+    });
 
     if (existingCategory) {
-      return response.status(400).json({ message: 'Category already exists' });
+      throw new AppError("Categoria já existe.", 409);
     }
 
-    const newCategory = await Category.create({
-      name,
-      path: filename,
-    });
+    const newCategory = await imagePersistence.persist(
+      request.file,
+      async (filename, transaction) => {
+        return Category.create(
+          {
+            name,
+            path: filename,
+          },
+          { transaction },
+        );
+      },
+    );
 
     return response.status(201).json(newCategory);
   }
 
   async update(request, response) {
+    const id = validateId(request.params.id);
+
     const schema = Yup.object({
-      name: Yup.string(),
+      name: Yup.string().trim().min(1).optional(),
+    }).required();
+
+    const { name } = await schema.validate(request.body, {
+      abortEarly: false,
+      stripUnknown: true,
     });
-
-    try {
-      await schema.validate(request.body, {});
-    } catch (err) {
-      return response.status(400).json({ message: err.errors });
-    }
-
-    const { name } = request.body;
-    const { id } = request.params;
-
-    let path;
-
-    if (request.file) {
-      const { filename } = request.file;
-      path = filename;
-    }
 
     const category = await Category.findByPk(id);
 
     if (!category) {
-      return response.status(404).json({
-        message: 'Categoria não encontrada',
-      });
+      throw new AppError("Categoria não encontrada.", 404);
     }
 
-    const existingCategory = name
-      ? await Category.findOne({ where: { name } })
-      : null;
-
-    if (existingCategory && existingCategory.id !== Number(id)) {
-      return response.status(400).json({
-        message: 'Category already exists',
+    if (name !== undefined) {
+      const existingCategory = await Category.findOne({
+        where: { name },
       });
+
+      if (existingCategory && existingCategory.id !== id) {
+        throw new AppError("Categoria já existe.", 409);
+      }
     }
 
-    await category.update({
-      ...(name && { name }),
-      ...(path && { path }),
-    });
+    const updatedCategory = await imagePersistence.persist(
+      request.file,
+      async (path, transaction) => {
+        return category.update(
+          {
+            ...(name !== undefined && { name }),
+            ...(path && { path }),
+          },
+          { transaction },
+        );
+      },
+    );
 
-    return response.status(200).json(category);
+    return response.status(200).json(updatedCategory);
   }
 
   async index(_request, response) {
@@ -90,32 +119,28 @@ class CategoryController {
   }
 
   async delete(request, response) {
-    const { id } = request.params;
+    const id = validateId(request.params.id);
 
-    // 1. verifica se existe
     const category = await Category.findByPk(id);
 
     if (!category) {
-      return response.status(404).json({
-        message: 'Categoria não encontrada',
-      });
+      throw new AppError("Categoria não encontrada.", 404);
     }
 
-    // 2. verifica se tem produtos
     const hasProducts = await Product.findOne({
       where: { category_id: id },
     });
 
     if (hasProducts) {
-      return response.status(400).json({
-        message: 'Não é possível deletar categoria com produtos',
-      });
+      throw new AppError(
+        "Não é possível deletar categoria com produtos.",
+        409,
+      );
     }
 
-    // 3. deletar
     await category.destroy();
 
-    return response.status(204).json(); // sem conteúdo
+    return response.status(204).send();
   }
 }
 

@@ -1,4 +1,5 @@
-import Sequelize, { Model } from "sequelize";
+import Sequelize, { Model } from 'sequelize';
+import StorageService from '../services/StorageService.js';
 
 class Category extends Model {
   static init(sequelize) {
@@ -7,19 +8,18 @@ class Category extends Model {
         name: Sequelize.STRING,
         path: Sequelize.STRING,
         url: {
-                  type: Sequelize.VIRTUAL,
-                  get() {
-                    return `http://localhost:3001/category-files/${this.path}`;
-                  },
-                },
+          type: Sequelize.VIRTUAL,
+          get() {
+            return StorageService.getPublicUrl(this.path);
+          },
+        },
       },
       {
         sequelize,
-        tableName: "categories",
+        tableName: 'categories',
         timestamps: true,
         underscored: true,
-      
-      }
+      },
     );
 
     return this;

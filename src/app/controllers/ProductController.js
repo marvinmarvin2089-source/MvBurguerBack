@@ -1,124 +1,160 @@
-import * as Yup from 'yup';
-import Product from '../models/Product.js';
-import Category from '../models/Category.js';
+import * as Yup from "yup";
+
+import Product from "../models/Product.js";
+import Category from "../models/Category.js";
+
+import AppError from "../errors/AppError.js";
+import StorageService from "../services/StorageService.js";
+import ImagePersistenceService from "../services/ImagePersistenceService.js";
+
+import database from "../../database/index.js";
+
+const MAX_INTEGER = 2147483647;
+
+const imagePersistence = new ImagePersistenceService({
+  storage: StorageService,
+  database: database.connection,
+});
+
+function validateId(value) {
+  const id = Number(value);
+
+  if (
+    typeof value !== "string" ||
+    !/^[1-9]\d*$/.test(value) ||
+    !Number.isSafeInteger(id) ||
+    id > MAX_INTEGER
+  ) {
+    throw new AppError("ID do produto inválido.", 400);
+  }
+
+  return id;
+}
+
+const nameSchema = Yup.string()
+  .trim()
+  .min(1)
+  .max(255);
+
+const priceSchema = Yup.number()
+  .typeError("O preço precisa ser um número.")
+  .integer()
+  .min(0)
+  .max(MAX_INTEGER);
+
+const categorySchema = Yup.number()
+  .typeError("category_id precisa ser um número.")
+  .integer()
+  .min(1)
+  .max(MAX_INTEGER);
 
 class ProductController {
   async store(request, response) {
     const schema = Yup.object({
-      name: Yup.string().required(),
-      price: Yup.number().required(),
-      category_id: Yup.number()
-        .typeError('category_id precisa ser um número')
-        .required(),
-      offer: Yup.boolean(),
+      name: nameSchema.required(),
+      price: priceSchema.required(),
+      category_id: categorySchema.required(),
+      offer: Yup.boolean().default(false),
+    }).required();
+
+    const {
+      name,
+      price,
+      category_id,
+      offer,
+    } = await schema.validate(request.body, {
+      abortEarly: false,
+      stripUnknown: true,
     });
 
-    try {
-      // ✅ 1. valida body
-      await schema.validate(request.body, {
-        abortEarly: false,
-      });
-
-      // ✅ 2. valida imagem
-      if (!request.file) {
-        return response.status(400).json({
-          message: 'Imagem é obrigatória',
-        });
-      }
-
-      // ✅ 3. pega dados
-      const { name, price, category_id, offer } = request.body;
-
-      // ✅ 4. verifica categoria
-      const categoryExists = await Category.findByPk(category_id);
-
-      if (!categoryExists) {
-        return response.status(400).json({
-          message: 'Categoria não existe',
-        });
-      }
-
-      // ✅ 5. cria produto
-      const filename = request.file.filename;
-
-      const newProduct = await Product.create({
-        name,
-        price: Number(price),
-        category_id,
-        path: filename,
-        offer,
-      });
-
-      return response.status(201).json(newProduct);
-    } catch (err) {
-      return response.status(400).json({
-        error: err.errors || err.message,
-      });
+    if (!request.file) {
+      throw new AppError("Imagem é obrigatória.", 400);
     }
+
+    const categoryExists = await Category.findByPk(category_id);
+
+    if (!categoryExists) {
+      throw new AppError("Categoria não existe.", 400);
+    }
+
+    const newProduct = await imagePersistence.persist(
+      request.file,
+      async (filename, transaction) => {
+        return Product.create(
+          {
+            name,
+            price,
+            category_id,
+            path: filename,
+            offer,
+          },
+          { transaction },
+        );
+      },
+    );
+
+    return response.status(201).json(newProduct);
   }
 
   async update(request, response) {
+    const id = validateId(request.params.id);
+
     const schema = Yup.object({
-      name: Yup.string(),
-      price: Yup.number(),
-      category_id: Yup.number().typeError('category_id precisa ser um número'),
-      offer: Yup.boolean(),
+      name: nameSchema.optional(),
+      price: priceSchema.optional(),
+      category_id: categorySchema.optional(),
+      offer: Yup.boolean().optional(),
+    }).required();
+
+    const {
+      name,
+      price,
+      category_id,
+      offer,
+    } = await schema.validate(request.body, {
+      abortEarly: false,
+      stripUnknown: true,
     });
 
-    try {
-      await schema.validate(request.body, {
-        abortEarly: false,
-      });
+    const product = await Product.findByPk(id);
 
-      const { name, price, category_id, offer } = request.body;
-      const { id } = request.params;
-
-      const product = await Product.findByPk(id);
-
-      if (!product) {
-        return response.status(404).json({
-          message: 'Produto não encontrado',
-        });
-      }
-
-      // valida categoria (se vier)
-      if (category_id) {
-        const categoryExists = await Category.findByPk(category_id);
-
-        if (!categoryExists) {
-          return response.status(400).json({
-            message: 'Categoria não existe',
-          });
-        }
-      }
-
-      let path;
-      if (request.file) {
-        path = request.file.filename;
-      }
-
-      await product.update({
-        ...(name && { name }),
-        ...(price !== undefined && { price: Number(price) }),
-        ...(category_id !== undefined && { category_id }),
-        ...(path && { path }),
-        ...(offer !== undefined && { offer }),
-      });
-
-      return response.status(200).json(product);
-    } catch (err) {
-      return response.status(400).json({
-        error: err.errors || err.message,
-      });
+    if (!product) {
+      throw new AppError("Produto não encontrado.", 404);
     }
+
+    if (category_id !== undefined) {
+      const categoryExists = await Category.findByPk(category_id);
+
+      if (!categoryExists) {
+        throw new AppError("Categoria não existe.", 400);
+      }
+    }
+
+    const updatedProduct = await imagePersistence.persist(
+      request.file,
+      async (path, transaction) => {
+        return product.update(
+          {
+            ...(name !== undefined && { name }),
+            ...(price !== undefined && { price }),
+            ...(category_id !== undefined && { category_id }),
+            ...(path && { path }),
+            ...(offer !== undefined && { offer }),
+          },
+          { transaction },
+        );
+      },
+    );
+
+    return response.status(200).json(updatedProduct);
   }
 
   async index(_request, response) {
     const products = await Product.findAll({
       include: {
         model: Category,
-        as: 'category',
-        attributes: ['id', 'name'],
+        as: "category",
+        attributes: ["id", "name"],
       },
     });
 

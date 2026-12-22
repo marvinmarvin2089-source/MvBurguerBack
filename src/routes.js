@@ -3,7 +3,8 @@ import { Router } from 'express';
 import multer from 'multer';
 
 // configs
-import multerConfig from './config/multer.cjs';
+import multerConfig from './config/multer.js';
+import { checkoutController } from './config/paymentServices.js';
 
 // middlewares
 import adminMiddleware from './app/middlewares/admin.js';
@@ -16,21 +17,33 @@ import ProductController from './app/controllers/ProductController.js';
 import SessionController from './app/controllers/SessionController.js';
 import UserController from './app/controllers/UserController.js';
 
-// models
-import Product from './app/models/Product.js';
-import Category from './app/models/Category.js';
-
 const routes = new Router();
 
 const upload = multer(multerConfig);
-// públicas
+
+// Rotas públicas
 routes.post('/users', UserController.store);
 routes.post('/sessions', SessionController.store);
 
-// protegidas, será chamada por todas as rotas abaixo, ela pede o token.
+// Rotas protegidas
 routes.use(authMiddleware);
 
-// produtos
+// Checkout e pagamentos
+routes.post('/checkouts', checkoutController.store);
+
+routes.get('/checkouts/:id', checkoutController.show);
+
+routes.post(
+  '/checkouts/:id/payment',
+  checkoutController.payment,
+);
+
+routes.post(
+  '/checkouts/:id/finalize',
+  checkoutController.finalize,
+);
+
+// Produtos
 routes.post(
   '/products',
   adminMiddleware,
@@ -44,38 +57,29 @@ routes.put(
   upload.single('file'),
   ProductController.update,
 );
+
 routes.get('/products', ProductController.index);
 
-// categorias
+// Categorias
 routes.post(
   '/categories',
   adminMiddleware,
   upload.single('file'),
   CategoryController.store,
 );
+
 routes.put(
   '/categories/:id',
   adminMiddleware,
   upload.single('file'),
   CategoryController.update,
 );
+
 routes.get('/categories', CategoryController.index);
 
-// pedidos
+// Pedidos
 routes.post('/orders', OrderController.store);
 routes.get('/orders', OrderController.index);
 routes.put('/orders/:id', adminMiddleware, OrderController.update);
-
-// DELETE TODOS PRODUTOS
-routes.delete('/products', adminMiddleware, async (_req, res) => {
-  await Product.destroy({ where: {} });
-  res.json({ message: 'Produtos deletados' });
-});
-
-// DELETE TODAS CATEGORIAS
-routes.delete('/categories', adminMiddleware, async (_req, res) => {
-  await Category.destroy({ where: {} });
-  res.json({ message: 'Categorias deletadas' });
-});
 
 export default routes;

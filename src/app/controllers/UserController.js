@@ -1,31 +1,55 @@
 import bcrypt from 'bcryptjs';
 import { v4 } from 'uuid';
 import * as Yup from 'yup';
+
 import User from '../models/User.js';
+import AppError from '../errors/AppError.js';
 
 class UserController {
   async store(request, response) {
-    const schema = Yup.object().shape({
-      name: Yup.string().required(),
-      email: Yup.string().email().required(),
-      password: Yup.string().min(6).required(),
-      admin: Yup.boolean(),
-    });
+    const schema = Yup.object({
+      name: Yup.string()
+        .trim()
+        .min(1)
+        .max(255)
+        .required(),
 
-    try {
-      await schema.validate(request.body, { abortEarly: false, strict: true });
-    } catch (err) {
-      return response.status(400).json({ message: err.errors });
+      email: Yup.string()
+        .trim()
+        .lowercase()
+        .email()
+        .max(255)
+        .required(),
+
+      password: Yup.string()
+        .min(6)
+        .required(),
+    }).required();
+
+    const { name, email, password } = await schema.validate(
+      request.body,
+      {
+        abortEarly: false,
+        stripUnknown: true,
+      },
+    );
+
+    if (Buffer.byteLength(password, 'utf8') > 72) {
+      throw new AppError(
+        'A senha excede o limite permitido.',
+        400,
+      );
     }
 
-    const { name, email, password, admin } = request.body;
-
-    const existingUser = await User.findOne({ where: { email } });
+    const existingUser = await User.findOne({
+      where: { email },
+    });
 
     if (existingUser) {
-      return response
-        .status(400)
-        .json({ message: 'Este e-mail já está cadastrado' });
+      throw new AppError(
+        'Este e-mail já está cadastrado.',
+        409,
+      );
     }
 
     const password_hash = await bcrypt.hash(password, 10);
@@ -35,7 +59,7 @@ class UserController {
       name,
       email,
       password_hash,
-      admin,
+      admin: false,
     });
 
     return response.status(201).json({

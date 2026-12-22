@@ -1,115 +1,105 @@
+import { Sequelize } from 'sequelize';
+
 import Order from '../models/Order.js';
-import * as Yup from 'yup';
-import Product from '../models/Product.js';
-import Category from '../models/Category.js';
-class OrderContoller {
-  async store(request, response) {
-   const schema = Yup.object({
-      products: Yup.array().required().of(
-        Yup.object().shape({
-          id: Yup.number().required(),
-          quantity: Yup.number().required(),
-        })
-      ),
-    });
+import AppError from '../errors/AppError.js';
+import OrderStatusService from '../services/OrderStatusService.js';
 
-    try {
-      await schema.validate(request.body, {
-        abortEarly: false, strict: true,
-      });
-    } catch (err) {
-      return response.status(400).json({ message: err.errors });
+class OrderController {
+  async store(_request, response) {
+    return response.status(503).json({
+      message: 'A criação de pedidos está temporariamente indisponível.',
+    });
+  }
+
+  async index(request, response) {
+    const { userId, userAdmin } = request;
+
+    if (typeof userId !== 'string' || !userId) {
+      throw new AppError('Usuário não autenticado.', 401);
     }
-  
 
-    const { userId, userName } = request;
-    const { products } = request.body;
-
-    const productIds = products.map(product => product.id);
-
-    const findedProducts = await Product.findAll({
-      where: {
-        id: productIds,
-      },
-      include: {
-        model: Category,
-        as: 'category',
-        attributes: ['name'],
-      },
-    });
-
-    if (findedProducts.length !== products.length) {
-      return response.status(400).json({
-        message: 'Um ou mais produtos não existem',
-      });
-    }
-    
-    const mapedProducts = findedProducts.map(product => {
-      const productFromRequest = products.find(p => p.id === product.id);
-      return {
-        id: product.id,
-        name: product.name,
-        price: product.price,
-        url: product.url,
-        category: product.category?.name ?? 'Sem categoria',
-        quantity: productFromRequest.quantity ?? 0,
-      };
-      
-    });
-
-    const orderData = {
-      user: {
-        id: userId,
-        name: userName,
-      },
-      products: mapedProducts,
-      status: 'Pedido recebido',
+    const options = {
+      order: [['createdAt', 'DESC']],
     };
 
-  const newOrder = await Order.create(orderData);
-      
+    if (userAdmin !== true) {
+      options.where = Sequelize.where(
+        Sequelize.json('user.id'),
+        userId,
+      );
+    }
 
-      return response.status(201).json(newOrder);
+    const orders = await Order.findAll(options);
+
+    return response.status(200).json(orders);
   }
 
   async update(request, response) {
-    const schema = Yup.object({
-      status: Yup.string().required()
+    if (request.userAdmin !== true) {
+      throw new AppError(
+        'Acesso negado: apenas administradores.',
+        403,
+      );
+    }
+
+    const rawId = request.params.id;
+
+    if (
+      typeof rawId !== 'string' ||
+      !/^[1-9]\d*$/.test(rawId)
+    ) {
+      throw new AppError(
+        'Identificador do pedido inválido.',
+        400,
+      );
+    }
+
+    const id = Number(rawId);
+
+    if (
+      !Number.isSafeInteger(id) ||
+      id > 2147483647
+    ) {
+      throw new AppError(
+        'Identificador do pedido inválido.',
+        400,
+      );
+    }
+
+    const status = OrderStatusService.validate(
+      request.body?.status,
+    );
+
+    await Order.sequelize.transaction(async (transaction) => {
+      const order = await Order.findByPk(id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+
+      if (!order) {
+        throw new AppError(
+          'Pedido não encontrado.',
+          404,
+        );
+      }
+
+      OrderStatusService.validateTransition(
+        order.status,
+        status,
+      );
+
+      if (order.status !== status) {
+        await order.update(
+          { status },
+          { transaction },
+        );
+      }
     });
 
-    try {
-      await schema.validate(request.body, {
-        abortEarly: false, strict: true,
-      });
-    } catch (err) {
-      return response.status(400).json({ message: err.errors });
-    }
-    const { status } = request.body;
-    const { id } = request.params;
-
-    try {
-    await Order.update({ status }, { where: { id } });
-
-
-    } catch (err) {
-      return response.status(400).json({ error: err.message });
-    }
-
-    return response.status(200).json({ message: 'Status do pedido atualizado com sucesso' });
+    return response.status(200).json({
+      message: 'Status do pedido atualizado com sucesso.',
+    });
   }
+}
 
-  async index(_request, response) {
-   const orders = await Order.findAll();
-
-return response.status(200).json(orders);
-
-
-   
-  } 
-  
-} 
-
-
-    
-
-export default new OrderContoller();
+export default new OrderController();
