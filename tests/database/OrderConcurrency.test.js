@@ -21,7 +21,7 @@ before(async () => {
     await import("../../src/config/database.test.cjs");
 
   assert.equal(config.test.host, "127.0.0.1");
-  assert.equal(config.test.port, 5432);
+  assert.equal(config.test.port, (process.env.MV_BURGUER_TEST_PORT === '55432' ? 55432 : 5432));
   assert.equal(config.test.database, "mv_burguer_test");
   assert.equal(config.test.username, "mv_burguer_test");
 
@@ -40,7 +40,7 @@ before(async () => {
   assert.equal(rows[0].banco, "mv_burguer_test");
   assert.equal(rows[0].usuario, "mv_burguer_test");
   assert.equal(rows[0].servidor, "127.0.0.1");
-  assert.equal(rows[0].porta, 5432);
+  assert.equal(rows[0].porta, (process.env.MV_BURGUER_TEST_PORT === '55432' ? 55432 : 5432));
 
   User.init(database);
   Checkout.init(database);

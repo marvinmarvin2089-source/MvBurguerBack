@@ -1,0 +1,36 @@
+name: Verificação
+on: [push, pull_request, merge_group, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: MV Burguer Backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NODE_ENV: test
+      JWT_SECRET: local_test_123456789012345678901234567890
+      STRIPE_SECRET_KEY: sk_test_local_fake_key
+      STRIPE_WEBHOOK_SECRET: whsec_local_test
+      MV_BURGUER_TEST_DB_PASSWORD: local_ci_only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: git diff --exit-code -- package.json package-lock.json
+      - run: npm audit --audit-level=high
+      - run: npx --no-install biome lint src tests scripts
+      - run: npm test
+      - name: PostgreSQL isolado no runner
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          echo "$MV_BURGUER_TEST_DB_PASSWORD" > "$RUNNER_TEMP/pw"
+          initdb -D "$RUNNER_TEMP/db" -U mv_burguer_test --pwfile="$RUNNER_TEMP/pw" -A scram-sha-256
+          pg_ctl -D "$RUNNER_TEMP/db" -l "$RUNNER_TEMP/postgres.log" -o "-h 127.0.0.1 -p 5432" -w start
+          export PGPASSWORD="$MV_BURGUER_TEST_DB_PASSWORD"
+          createdb -h 127.0.0.1 -U mv_burguer_test mv_burguer_test
+          npx --no-install sequelize-cli db:migrate --options-path .sequelizerc.test.cjs --env test
+          npm run test:database

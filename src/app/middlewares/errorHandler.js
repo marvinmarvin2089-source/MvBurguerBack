@@ -1,7 +1,7 @@
 import multer from "multer";
 import AppError from "../errors/AppError.js";
 
-function errorHandler(error, request, response, next) {
+function errorHandler(error, _request, response, next) {
   if (response.headersSent) {
     return next(error);
   }

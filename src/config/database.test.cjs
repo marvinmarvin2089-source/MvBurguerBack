@@ -18,7 +18,7 @@ module.exports = {
   test: {
     dialect: 'postgres',
     host: '127.0.0.1',
-    port: 5432,
+    port: (process.env.MV_BURGUER_TEST_PORT === '55432' ? 55432 : 5432),
     username: 'mv_burguer_test',
     password,
     database: 'mv_burguer_test',

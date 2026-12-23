@@ -15,7 +15,7 @@ const databaseConfig = isTestEnvironment
 if (isTestEnvironment) {
   if (
     databaseConfig.host !== '127.0.0.1' ||
-    databaseConfig.port !== 5432 ||
+    databaseConfig.port !== (process.env.MV_BURGUER_TEST_PORT === '55432' ? 55432 : 5432) ||
     databaseConfig.database !== 'mv_burguer_test' ||
     databaseConfig.username !== 'mv_burguer_test'
   ) {

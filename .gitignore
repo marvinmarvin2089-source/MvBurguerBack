@@ -18,3 +18,15 @@ coverage/
 
 # Imagens armazenadas localmente
 /uploads/
+
+# Relatório interno, chaves e exportações locais
+/AUDITORIA-MV-BURGUER.md
+*.p12
+*.pfx
+*.dump
+*.backup
+*.bak
+*.sql.gz
+/.stripe/
+/.vercel/
+/backups/
