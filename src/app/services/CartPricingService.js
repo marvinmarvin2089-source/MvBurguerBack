@@ -1,5 +1,6 @@
 import AppError from '../errors/AppError.js';
 import CartValidationService from './CartValidationService.js';
+import OrderImageService from './OrderImageService.js';
 
 const DELIVERY_FEE = 500;
 
@@ -68,7 +69,7 @@ class CartPricingService {
         id: product.id,
         name: product.name,
         price: product.price,
-        url: product.url,
+        url: OrderImageService.resolveUrl(product.url),
         category: product.category?.name ?? 'Sem categoria',
         quantity,
       };

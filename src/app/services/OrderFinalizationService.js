@@ -1,4 +1,5 @@
 import AppError from "../errors/AppError.js";
+import OrderImageService from "./OrderImageService.js";
 
 class OrderFinalizationService {
   constructor({
@@ -127,7 +128,9 @@ class OrderFinalizationService {
             id: user.id,
             name: user.name,
           },
-          products: currentCheckout.products,
+          products: OrderImageService.normalizeProducts(
+            currentCheckout.products,
+          ),
           status: "Pedido recebido",
           payment_intent_id: payment.paymentIntentId,
           payment_status: "Aprovado",

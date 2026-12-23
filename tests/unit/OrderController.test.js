@@ -425,3 +425,175 @@ test('16 - Falha na atualizacao preserva erro original', async (t) => {
     (error) => error === originalError,
   );
 });
+
+
+test('17 - Listagem recupera imagens de pedidos antigos', async (t) => {
+  const { default: StorageService } = await import(
+    '../../src/app/services/StorageService.js'
+  );
+
+  const filename =
+    'd920bf8e-8578-4baa-bb6e-7c6acb589863-drink_1.png';
+
+  const legacyUrl =
+    `http://localhost:3001/products-files/${filename}`;
+
+  const originalOrder = {
+    id: 23,
+    status: 'Pedido recebido',
+    products: [
+      {
+        id: 19,
+        name: 'Refrigerantes',
+        price: 590,
+        quantity: 1,
+        category: 'Bebidas',
+        url: legacyUrl,
+      },
+    ],
+  };
+
+  t.mock.method(Order, 'findAll', async () => [
+    originalOrder,
+  ]);
+
+  const request = createRequest({
+    userAdmin: true,
+  });
+
+  const response = createResponse();
+
+  await OrderController.index(request, response);
+
+  assert.deepEqual(response.body, [
+    {
+      ...originalOrder,
+      products: [
+        {
+          ...originalOrder.products[0],
+          url: StorageService.getPublicUrl(filename),
+        },
+      ],
+    },
+  ]);
+
+  assert.equal(
+    originalOrder.products[0].url,
+    legacyUrl,
+  );
+});
+
+test('18 - Listagem preserva imagens atuais do armazenamento', async (t) => {
+  const { default: StorageService } = await import(
+    '../../src/app/services/StorageService.js'
+  );
+
+  const originalOrder = {
+    id: 24,
+    products: [
+      {
+        id: 19,
+        name: 'Refrigerantes',
+        price: 590,
+        quantity: 2,
+        url: StorageService.getPublicUrl('produto.png'),
+      },
+    ],
+  };
+
+  t.mock.method(Order, 'findAll', async () => [
+    originalOrder,
+  ]);
+
+  const response = createResponse();
+
+  await OrderController.index(
+    createRequest({ userAdmin: true }),
+    response,
+  );
+
+  assert.deepEqual(response.body, [originalOrder]);
+});
+
+test('19 - Imagem invalida nao impede listagem do pedido', async (t) => {
+  const originalOrder = {
+    id: 25,
+    products: [
+      {
+        id: 19,
+        name: 'Refrigerantes',
+        price: 590,
+        quantity: 1,
+        url: 'https://example.com/imagem.png',
+      },
+    ],
+  };
+
+  t.mock.method(Order, 'findAll', async () => [
+    originalOrder,
+  ]);
+
+  const response = createResponse();
+
+  await OrderController.index(
+    createRequest({ userAdmin: true }),
+    response,
+  );
+
+  assert.deepEqual(response.body, [
+    {
+      ...originalOrder,
+      products: [
+        {
+          ...originalOrder.products[0],
+          url: null,
+        },
+      ],
+    },
+  ]);
+});
+
+test('20 - Listagem normaliza instancia do Sequelize', async (t) => {
+  const { default: StorageService } = await import(
+    '../../src/app/services/StorageService.js'
+  );
+
+  const originalOrder = {
+    id: 26,
+    products: [
+      {
+        id: 19,
+        price: 590,
+        quantity: 1,
+        url: 'http://localhost:3001/products-files/produto.png',
+      },
+    ],
+  };
+
+  t.mock.method(Order, 'findAll', async () => [
+    {
+      toJSON() {
+        return originalOrder;
+      },
+    },
+  ]);
+
+  const response = createResponse();
+
+  await OrderController.index(
+    createRequest({ userAdmin: true }),
+    response,
+  );
+
+  assert.deepEqual(response.body, [
+    {
+      ...originalOrder,
+      products: [
+        {
+          ...originalOrder.products[0],
+          url: StorageService.getPublicUrl('produto.png'),
+        },
+      ],
+    },
+  ]);
+});

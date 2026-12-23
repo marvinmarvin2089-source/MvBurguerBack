@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import OrderFinalizationService from "../../src/app/services/OrderFinalizationService.js";
 import AppError from "../../src/app/errors/AppError.js";
 
+import StorageService from "../../src/app/services/StorageService.js";
+
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const CHECKOUT_ID = "22222222-2222-4222-8222-222222222222";
 const OTHER_USER_ID = "33333333-3333-4333-8333-333333333333";
@@ -18,7 +20,7 @@ const PRODUCTS = [
     price: 2500,
     quantity: 2,
     category: "Hamburgueres",
-    url: "https://example.com/burguer.png",
+    url: StorageService.getPublicUrl("burguer.png"),
   },
 ];
 
@@ -96,10 +98,7 @@ function createService({
         throw ownershipError;
       }
 
-      if (
-        data.checkoutId !== checkout.id ||
-        data.userId !== checkout.user_id
-      ) {
+      if (data.checkoutId !== checkout.id || data.userId !== checkout.user_id) {
         throw new AppError("Checkout nao encontrado.", 404);
       }
 
@@ -200,8 +199,7 @@ function finalize(service, overrides = {}) {
 
 function isAppError(statusCode) {
   return (error) =>
-    error instanceof AppError &&
-    error.statusCode === statusCode;
+    error instanceof AppError && error.statusCode === statusCode;
 }
 
 test("01 - Pagamento confirmado gera pedido corretamente", async () => {
@@ -296,10 +294,7 @@ test("08 - Falha na verificacao preserva erro original", async () => {
     paymentError: error,
   });
 
-  await assert.rejects(
-    finalize(service),
-    (received) => received === error,
-  );
+  await assert.rejects(finalize(service), (received) => received === error);
 
   assert.equal(calls.transaction, 0);
 });
@@ -466,10 +461,7 @@ test("22 - Falha na criacao impede atualizacao do checkout", async () => {
     createError: error,
   });
 
-  await assert.rejects(
-    finalize(service),
-    (received) => received === error,
-  );
+  await assert.rejects(finalize(service), (received) => received === error);
 
   assert.equal(calls.update.length, 0);
 });
@@ -481,10 +473,7 @@ test("23 - Falha na atualizacao preserva erro original", async () => {
     updateError: error,
   });
 
-  await assert.rejects(
-    finalize(service),
-    (received) => received === error,
-  );
+  await assert.rejects(finalize(service), (received) => received === error);
 
   assert.equal(calls.create.length, 1);
   assert.equal(calls.update.length, 1);
@@ -497,10 +486,7 @@ test("24 - Falha na transacao impede persistencia", async () => {
     transactionError: error,
   });
 
-  await assert.rejects(
-    finalize(service),
-    (received) => received === error,
-  );
+  await assert.rejects(finalize(service), (received) => received === error);
 
   assert.equal(calls.create.length, 0);
   assert.equal(calls.update.length, 0);
@@ -668,4 +654,134 @@ test("32 - Cancelamento durante recuperacao impede criacao do pedido", async () 
 
   assert.equal(calls.create.length, 0);
   assert.equal(calls.update.length, 0);
+});
+
+test("33 - Finalizacao recupera imagem antiga do localhost", async () => {
+  const products = [
+    {
+      ...PRODUCTS[0],
+      url: "http://localhost:3001/products-files/burguer.png",
+    },
+  ];
+
+  const { service, calls } = createService({
+    currentOverrides: { products },
+  });
+
+  const order = await finalize(service);
+
+  assert.equal(
+    order.products[0].url,
+    StorageService.getPublicUrl("burguer.png"),
+  );
+
+  assert.equal(calls.create.length, 1);
+  assert.equal(calls.update.length, 1);
+});
+
+test("34 - Finalizacao recupera imagem antiga do 127.0.0.1", async () => {
+  const products = [
+    {
+      ...PRODUCTS[0],
+      url: "http://127.0.0.1:3001/products-files/burguer.png",
+    },
+  ];
+
+  const { service } = createService({
+    currentOverrides: { products },
+  });
+
+  const order = await finalize(service);
+
+  assert.equal(
+    order.products[0].url,
+    StorageService.getPublicUrl("burguer.png"),
+  );
+});
+
+test("35 - Finalizacao preserva imagem valida do armazenamento", async () => {
+  const { service } = createService();
+
+  const order = await finalize(service);
+
+  assert.deepEqual(order.products, PRODUCTS);
+});
+
+test("36 - Imagem insegura nao impede finalizacao de pagamento valido", async () => {
+  const products = [
+    {
+      ...PRODUCTS[0],
+      url: "https://example.invalid/burguer.png",
+    },
+  ];
+
+  const { service, calls, currentCheckout } = createService({
+    currentOverrides: { products },
+  });
+
+  const order = await finalize(service);
+
+  assert.equal(order.products[0].url, null);
+  assert.equal(order.payment_status, "Aprovado");
+  assert.equal(currentCheckout.status, "completed");
+  assert.equal(calls.create.length, 1);
+});
+
+test("37 - Imagem ausente nao impede finalizacao do pedido", async () => {
+  for (const url of [null, undefined, ""]) {
+    const products = [
+      {
+        ...PRODUCTS[0],
+        url,
+      },
+    ];
+
+    const { service, calls } = createService({
+      currentOverrides: { products },
+    });
+
+    const order = await finalize(service);
+
+    assert.equal(order.products[0].url, null);
+    assert.equal(order.payment_status, "Aprovado");
+    assert.equal(calls.create.length, 1);
+  }
+});
+
+test("38 - Normalizacao preserva dados financeiros e checkout original", async () => {
+  const products = [
+    {
+      ...PRODUCTS[0],
+      url: "http://localhost:3001/products-files/burguer.png",
+    },
+  ];
+
+  const originalProducts = structuredClone(products);
+
+  const { service, calls, currentCheckout } = createService({
+    currentOverrides: { products },
+  });
+
+  const order = await finalize(service);
+
+  assert.deepEqual(order.products, [
+    {
+      ...originalProducts[0],
+      url: StorageService.getPublicUrl("burguer.png"),
+    },
+  ]);
+
+  assert.deepEqual(products, originalProducts);
+  assert.deepEqual(currentCheckout.products, originalProducts);
+
+  assert.equal(currentCheckout.amount, 5500);
+  assert.equal(currentCheckout.currency, "brl");
+
+  assert.equal(calls.verify[0].data.amount, 5500);
+
+  assert.deepEqual(calls.update[0].data, {
+    status: "completed",
+  });
+
+  assert.equal(calls.create.length, 1);
 });

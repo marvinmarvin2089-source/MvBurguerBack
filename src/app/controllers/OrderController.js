@@ -1,8 +1,10 @@
+
 import { Sequelize } from 'sequelize';
 
 import Order from '../models/Order.js';
 import AppError from '../errors/AppError.js';
 import OrderStatusService from '../services/OrderStatusService.js';
+import OrderImageService from '../services/OrderImageService.js';
 
 class OrderController {
   async store(_request, response) {
@@ -31,7 +33,25 @@ class OrderController {
 
     const orders = await Order.findAll(options);
 
-    return response.status(200).json(orders);
+    const normalizedOrders = orders.map((order) => {
+      const data =
+        typeof order.toJSON === 'function'
+          ? order.toJSON()
+          : order;
+
+      if (!Array.isArray(data.products)) {
+        return data;
+      }
+
+      return {
+        ...data,
+        products: OrderImageService.normalizeProducts(
+          data.products,
+        ),
+      };
+    });
+
+    return response.status(200).json(normalizedOrders);
   }
 
   async update(request, response) {
