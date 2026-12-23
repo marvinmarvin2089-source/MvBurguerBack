@@ -24,7 +24,7 @@ app.get(
 
 // Webhook do Stripe: precisa receber o corpo bruto
 app.post(
-  '/webhooks/stripe',
+  ['/webhooks/stripe', '/stripe/webhook'],
   express.raw({
     type: 'application/json',
     limit: '1mb',

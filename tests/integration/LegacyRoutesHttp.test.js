@@ -362,3 +362,10 @@ test("11 - Nenhuma operacao externa bloqueada foi acionada", () => {
 
   assert.equal(storageClient.send.mock.callCount(), 0);
 });
+
+for (const path of ["/stripe/webhook", "/webhooks/stripe"]) {
+  test(`Webhook sem assinatura rejeitado antes do JWT em ${path}`, async () => {
+    const response = await request(path, { method: "POST", body: {} });
+    assert.equal(response.status, 400);
+  });
+}
