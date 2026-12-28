@@ -25,12 +25,20 @@ jobs:
       - run: npx --no-install biome lint src tests scripts
       - run: npm test
       - name: PostgreSQL isolado no runner
+        env:
+          MV_BURGUER_TEST_PORT: '55432'
         run: |
           export PATH="$(pg_config --bindir):$PATH"
+          umask 077
           echo "$MV_BURGUER_TEST_DB_PASSWORD" > "$RUNNER_TEMP/pw"
           initdb -D "$RUNNER_TEMP/db" -U mv_burguer_test --pwfile="$RUNNER_TEMP/pw" -A scram-sha-256
-          pg_ctl -D "$RUNNER_TEMP/db" -l "$RUNNER_TEMP/postgres.log" -o "-h 127.0.0.1 -p 5432" -w start
+          pg_ctl -D "$RUNNER_TEMP/db" -l "$RUNNER_TEMP/postgres.log" \
+            -o "-h 127.0.0.1 -k $RUNNER_TEMP/db -p $MV_BURGUER_TEST_PORT" -w start || {
+              tail -n 20 "$RUNNER_TEMP/postgres.log"
+              exit 1
+            }
+          trap 'pg_ctl -D "$RUNNER_TEMP/db" -m fast -w stop' EXIT
           export PGPASSWORD="$MV_BURGUER_TEST_DB_PASSWORD"
-          createdb -h 127.0.0.1 -U mv_burguer_test mv_burguer_test
+          createdb -h 127.0.0.1 -p "$MV_BURGUER_TEST_PORT" -U mv_burguer_test mv_burguer_test
           npx --no-install sequelize-cli db:migrate --options-path .sequelizerc.test.cjs --env test
           npm run test:database
