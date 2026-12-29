@@ -1,21 +1,21 @@
-import 'dotenv/config';
+import { demoMode } from './mode.js';
 import Stripe from 'stripe';
 
 const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
 
-if (!secretKey) {
+if (!demoMode && !secretKey) {
   throw new Error(
     'Variavel STRIPE_SECRET_KEY ausente.',
   );
 }
 
-if (!secretKey.startsWith('sk_test_')) {
+if (!demoMode && !secretKey.startsWith('sk_test_')) {
   throw new Error(
     'Somente chaves Stripe de teste sao permitidas.',
   );
 }
 
-export const stripeClient = new Stripe(secretKey, {
+export const stripeClient = demoMode ? null : new Stripe(secretKey, {
   timeout: 10000,
   maxNetworkRetries: 2,
 });

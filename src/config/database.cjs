@@ -1,5 +1,6 @@
 
 require('dotenv').config();
+require('./demo.cjs').validateMode(process.env);
 
 const isProduction = process.env.NODE_ENV === 'production';
 

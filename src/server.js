@@ -1,4 +1,5 @@
-import 'dotenv/config';
+import { demoMode } from './config/mode.js';
+import { verifyDemoTargets } from './config/verifyDemoTargets.js';
 
 import app from './app.js';
 import database from './database/index.js';
@@ -16,6 +17,7 @@ const host = isTestEnvironment
 async function startServer() {
   try {
     await database.connection.authenticate();
+    if (demoMode) await verifyDemoTargets(database.connection);
 
     console.log('Conexao com PostgreSQL: OK');
 

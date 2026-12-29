@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './mode.js';
 import { S3Client } from '@aws-sdk/client-s3';
 
 const isTestEnvironment = process.env.NODE_ENV === 'test';

@@ -1,4 +1,5 @@
 import express from 'express';
+import { demoMode } from './config/mode.js';
 import { demoStorage, redirectDemoImage } from './app/services/DemoImages.js';
 
 import { createCorsMiddleware } from './config/cors.js';
@@ -22,6 +23,15 @@ app.get(
     database: database.connection,
   }),
 );
+
+if (demoMode) {
+  const unavailable = (_req, res) => res.status(503).json({
+    message: 'Ambiente demonstrativo — pagamentos temporariamente indisponíveis.',
+  });
+  app.use(['/checkouts', '/payments', '/create-payment-intent',
+    '/webhooks/stripe', '/stripe/webhook'], unavailable);
+  app.post('/orders', unavailable);
+}
 
 // Webhook do Stripe: precisa receber o corpo bruto
 app.post(
