@@ -1,7 +1,7 @@
 {
   "name": "mvburguerback",
   "version": "1.0.0",
-  "description": "",
+  "description": "REST API para uma hamburgueria digital com autenticação, pedidos, painel administrativo e pagamentos via Stripe",
   "main": "src/server.js",
   "scripts": {
     "dev": "node --watch src/server.js",
@@ -10,9 +10,19 @@
     "test:integration": "node --test tests/integration",
     "test:database": "node --test tests/database",
     "start": "node src/server.js",
-    "migrate": "sequelize-cli db:migrate --options-path .sequelizerc.cjs"
+    "migrate": "sequelize-cli db:migrate --options-path .sequelizerc.cjs",
+    "check": "biome check src",
+    "format": "biome format --write src"
   },
-  "keywords": [],
+  "keywords": [
+    "nodejs",
+    "express",
+    "sequelize",
+    "postgresql",
+    "stripe",
+    "jwt",
+    "e-commerce"
+  ],
   "author": "",
   "license": "ISC",
   "type": "module",
