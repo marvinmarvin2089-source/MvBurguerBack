@@ -1,3 +1,32 @@
-node_modules
-.env
+# Dependencias
+node_modules/
 
+# Variaveis de ambiente e credenciais
+.env
+.env.*
+*.pem
+*.key
+
+# Modelo de configuracao sem credenciais
+!.env.example
+
+# Logs
+*.log
+
+# Cobertura de testes
+coverage/
+
+# Imagens armazenadas localmente
+/uploads/
+
+# Relatório interno, chaves e exportações locais
+/AUDITORIA-MV-BURGUER.md
+*.p12
+*.pfx
+*.dump
+*.backup
+*.bak
+*.sql.gz
+/.stripe/
+/.vercel/
+/backups/

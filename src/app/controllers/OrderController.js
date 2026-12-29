@@ -1,167 +1,125 @@
-import Stripe from 'stripe';
-import 'dotenv/config';
-import * as Yup from 'yup';
-import Category from '../models/Category.js';
-import Order from '../models/order.js';
-import Product from '../models/Product.js';
 
-const stripe = process.env.STRIPE_SECRET_KEY
-  ? new Stripe(process.env.STRIPE_SECRET_KEY)
-  : null;
+import { Sequelize } from 'sequelize';
 
-class OrderContoller {
-  async store(request, response) {
-    const schema = Yup.object().shape({
-      products: Yup.array()
-        .required()
-        .of(
-          Yup.object().shape({
-            id: Yup.number().integer().positive().required(),
-            quantity: Yup.number().integer().positive().required(),
-          }),
-        ),
-      paymentIntentId: Yup.string().required(),
+import Order from '../models/Order.js';
+import AppError from '../errors/AppError.js';
+import OrderStatusService from '../services/OrderStatusService.js';
+import OrderImageService from '../services/OrderImageService.js';
+
+class OrderController {
+  async store(_request, response) {
+    return response.status(503).json({
+      message: 'A criação de pedidos está temporariamente indisponível.',
     });
-
-    try {
-      await schema.validate(request.body, {
-        abortEarly: false,
-        strict: true,
-      });
-    } catch (err) {
-      return response.status(400).json({ message: err.errors });
-    }
-
-    const { userId, userName } = request;
-    const { products, paymentIntentId } = request.body;
-
-    if (!stripe) {
-      return response.status(500).json({ error: 'Pagamento não configurado' });
-    }
-
-    let paymentIntent;
-    try {
-      paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
-    } catch (_error) {
-      return response.status(400).json({
-        error: 'PaymentIntent inválido ou não encontrado',
-      });
-    }
-
-    if (paymentIntent.metadata?.userId !== String(userId)) {
-      return response.status(403).json({ error: 'Acesso negado' });
-    }
-
-    const paymentStatus =
-      paymentIntent.status === 'succeeded'
-        ? 'Aprovado'
-        : paymentIntent.status === 'requires_payment_method'
-          ? 'Falhou'
-          : 'Pendente';
-
-    const productIds = products.map((product) => product.id);
-
-    const findedProducts = await Product.findAll({
-      where: {
-        id: productIds,
-      },
-      include: {
-        model: Category,
-        as: 'category',
-        attributes: ['name'],
-      },
-    });
-
-    if (findedProducts.length !== products.length) {
-      return response.status(400).json({
-        message: 'Um ou mais produtos não existem',
-      });
-    }
-
-    const mapedProducts = findedProducts.map((product) => {
-      const productFromRequest = products.find((p) => p.id === product.id);
-      return {
-        id: product.id,
-        name: product.name,
-        price: product.price,
-        url: product.url,
-        category: product.category?.name ?? 'Sem categoria',
-        quantity: productFromRequest.quantity ?? 0,
-      };
-    });
-
-    const orderData = {
-      user: {
-        id: userId,
-        name: userName,
-      },
-      products: mapedProducts,
-      status: 'Pedido recebido',
-      payment_status: paymentStatus,
-      payment_intent_id: paymentIntentId,
-    };
-
-    try {
-      const newOrder = await Order.create(orderData);
-
-      return response.status(201).json(newOrder);
-    } catch (err) {
-      console.error('Erro ao criar pedido:', err.message);
-      console.error('Detalhes:', err.original || err.parent);
-      return response.status(500).json({ error: err.message });
-    }
-  }
-
-  async update(request, response) {
-    const schema = Yup.object().shape({
-      status: Yup.string()
-        .oneOf([
-          'Pedido recebido',
-          'Em preparação',
-          'A caminho',
-          'Entregue',
-          'Cancelado',
-        ])
-        .required(),
-    });
-
-    try {
-      await schema.validate(request.body, {
-        abortEarly: false,
-        strict: true,
-      });
-    } catch (err) {
-      return response.status(400).json({ message: err.errors });
-    }
-    const { status } = request.body;
-    const { id } = request.params;
-
-    try {
-      const [updatedCount] = await Order.update({ status }, { where: { id } });
-
-      if (!updatedCount) {
-        return response.status(404).json({ error: 'Pedido não encontrado' });
-      }
-    } catch (err) {
-      return response.status(400).json({ error: err.message });
-    }
-
-    return response
-      .status(200)
-      .json({ message: 'Status do pedido atualizado com sucesso' });
   }
 
   async index(request, response) {
-    const orders = await Order.findAll({
-      where: request.userAdmin ? {} : undefined,
+    const { userId, userAdmin } = request;
+
+    if (typeof userId !== 'string' || !userId) {
+      throw new AppError('Usuário não autenticado.', 401);
+    }
+
+    const options = {
+      order: [['createdAt', 'DESC']],
+    };
+
+    if (userAdmin !== true) {
+      options.where = Sequelize.where(
+        Sequelize.json('user.id'),
+        userId,
+      );
+    }
+
+    const orders = await Order.findAll(options);
+
+    const normalizedOrders = orders.map((order) => {
+      const data =
+        typeof order.toJSON === 'function'
+          ? order.toJSON()
+          : order;
+
+      if (!Array.isArray(data.products)) {
+        return data;
+      }
+
+      return {
+        ...data,
+        products: OrderImageService.normalizeProducts(
+          data.products,
+        ),
+      };
     });
 
-    const visibleOrders = request.userAdmin
-      ? orders
-      : orders.filter((order) => order.user?.id === request.userId);
+    return response.status(200).json(normalizedOrders);
+  }
 
-    return response.status(200).json(visibleOrders);
+  async update(request, response) {
+    if (request.userAdmin !== true) {
+      throw new AppError(
+        'Acesso negado: apenas administradores.',
+        403,
+      );
+    }
+
+    const rawId = request.params.id;
+
+    if (
+      typeof rawId !== 'string' ||
+      !/^[1-9]\d*$/.test(rawId)
+    ) {
+      throw new AppError(
+        'Identificador do pedido inválido.',
+        400,
+      );
+    }
+
+    const id = Number(rawId);
+
+    if (
+      !Number.isSafeInteger(id) ||
+      id > 2147483647
+    ) {
+      throw new AppError(
+        'Identificador do pedido inválido.',
+        400,
+      );
+    }
+
+    const status = OrderStatusService.validate(
+      request.body?.status,
+    );
+
+    await Order.sequelize.transaction(async (transaction) => {
+      const order = await Order.findByPk(id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+
+      if (!order) {
+        throw new AppError(
+          'Pedido não encontrado.',
+          404,
+        );
+      }
+
+      OrderStatusService.validateTransition(
+        order.status,
+        status,
+      );
+
+      if (order.status !== status) {
+        await order.update(
+          { status },
+          { transaction },
+        );
+      }
+    });
+
+    return response.status(200).json({
+      message: 'Status do pedido atualizado com sucesso.',
+    });
   }
 }
 
-export default new OrderContoller();
+export default new OrderController();

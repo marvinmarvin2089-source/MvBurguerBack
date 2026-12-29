@@ -1,4 +1,5 @@
 import Sequelize, { Model } from 'sequelize';
+import StorageService from '../services/StorageService.js';
 
 class Product extends Model {
   static init(sequelize) {
@@ -11,9 +12,7 @@ class Product extends Model {
         url: {
           type: Sequelize.VIRTUAL,
           get() {
-            const baseUrl = process.env.APP_URL || 'http://localhost:3001';
-
-            return `${baseUrl}/products-files/${this.path}`;
+            return StorageService.getPublicUrl(this.path);
           },
         },
       },

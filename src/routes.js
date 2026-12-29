@@ -1,34 +1,53 @@
+
 // libs externas
 import { Router } from 'express';
 import multer from 'multer';
+
+// configs
+import multerConfig from './config/multer.js';
+import { checkoutController } from './config/paymentServices.js';
+
+// middlewares
+import adminMiddleware from './app/middlewares/admin.js';
+import authMiddleware from './app/middlewares/auth.js';
+
 // controllers
 import CategoryController from './app/controllers/CategoryController.js';
 import OrderController from './app/controllers/OrderController.js';
 import ProductController from './app/controllers/ProductController.js';
 import SessionController from './app/controllers/SessionController.js';
-import CreatePaymentIntentController from './app/controllers/stripe/CreatePaymentIntentController.js';
 import UserController from './app/controllers/UserController.js';
-// middlewares
-import adminMiddleware from './app/middlewares/admin.js';
-import authMiddleware from './app/middlewares/auth.js';
-// configs
-import multerConfig from './config/multer.cjs';
 
 const routes = new Router();
 
 const upload = multer(multerConfig);
-// públicas
+
+// Rotas públicas
 routes.post('/users', UserController.store);
 routes.post('/sessions', SessionController.store);
 
-// leitura pública do cardápio
 routes.get('/products', ProductController.index);
 routes.get('/categories', CategoryController.index);
 
-// protegidas, será chamada por todas as rotas abaixo, ela pede o token.
+// Rotas protegidas
 routes.use(authMiddleware);
 
-// produtos
+// Checkout e pagamentos
+routes.post('/checkouts', checkoutController.store);
+
+routes.get('/checkouts/:id', checkoutController.show);
+
+routes.post(
+  '/checkouts/:id/payment',
+  checkoutController.payment,
+);
+
+routes.post(
+  '/checkouts/:id/finalize',
+  checkoutController.finalize,
+);
+
+// Produtos - Administrador
 routes.post(
   '/products',
   adminMiddleware,
@@ -43,13 +62,14 @@ routes.put(
   ProductController.update,
 );
 
-// categorias
+// Categorias - Administrador
 routes.post(
   '/categories',
   adminMiddleware,
   upload.single('file'),
   CategoryController.store,
 );
+
 routes.put(
   '/categories/:id',
   adminMiddleware,
@@ -57,12 +77,9 @@ routes.put(
   CategoryController.update,
 );
 
-// pedidos
+// Pedidos
 routes.post('/orders', OrderController.store);
 routes.get('/orders', OrderController.index);
 routes.put('/orders/:id', adminMiddleware, OrderController.update);
-
-routes.post('/create-payment-intent', CreatePaymentIntentController.store);
-routes.get('/payments/:paymentIntentId', CreatePaymentIntentController.show);
 
 export default routes;
