@@ -6,6 +6,7 @@ import {
 
 import { fileTypeFromBuffer } from 'file-type';
 import { randomUUID } from 'node:crypto';
+import { demoStorage, demoUrl } from './DemoImages.js';
 
 import AppError from '../errors/AppError.js';
 
@@ -25,6 +26,7 @@ const ALLOWED_IMAGE_TYPES = new Set([
 
 class StorageService {
   getPublicUrl(filename) {
+    if (demoStorage) return demoUrl(filename);
     if (!filename) {
       return null;
     }

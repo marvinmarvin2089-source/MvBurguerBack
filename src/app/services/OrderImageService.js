@@ -1,5 +1,6 @@
 
 import StorageService from './StorageService.js';
+import { demoStorage, demoUrl } from './DemoImages.js';
 
 const LEGACY_ORIGINS = new Set([
   'http://localhost:3001',
@@ -13,6 +14,11 @@ const SAFE_FILENAME =
 
 class OrderImageService {
   resolveUrl(value) {
+    if (demoStorage) {
+      return typeof value === 'string' && value.startsWith('/demo-images/')
+        ? demoUrl(value.slice('/demo-images/'.length))
+        : null;
+    }
     if (
       typeof value !== 'string' ||
       !value.trim() ||

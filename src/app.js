@@ -1,4 +1,5 @@
 import express from 'express';
+import { demoStorage, redirectDemoImage } from './app/services/DemoImages.js';
 
 import { createCorsMiddleware } from './config/cors.js';
 import { createHealthHandler } from './config/health.js';
@@ -37,8 +38,12 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Compatibilidade com arquivos antigos
-app.use('/products-files', fileRoutesConfig);
-app.use('/category-files', fileRoutesConfig);
+if (demoStorage) {
+  app.get('/demo-images/:key', redirectDemoImage);
+} else {
+  app.use('/products-files', fileRoutesConfig);
+  app.use('/category-files', fileRoutesConfig);
+}
 
 // Rotas da aplicação
 app.use(routes);
